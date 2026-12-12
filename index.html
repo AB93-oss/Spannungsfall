@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spannungsfall-Simulator</title>
+<meta name="claude:search" content="Interaktive Animation zum Spannungsfall an Leitungen für den Unterricht. Länge, Querschnitt und Strom einstellen und sehen, welche Spannung am Verbraucher ankommt.">
+<style>
+/* Layout: Regler oben, Schaltbild als Bühne, Messwerte darunter */
+:root{--bg:#f3f6f7;--panel:#fff;--fg:#16242b;--muted:#566a73;--line:#cfdadd;--copper:#b5651d;--blue:#1f6fb2;--ok:#1c7c48;--bad:#b3261e;--lamp:#f2b705;--alu:#8a959c;
+--font:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#10181c;--panel:#18242a;--fg:#e6eef0;--muted:#9bb0b8;--line:#2e4048;--copper:#e0914a;--blue:#69b1ea;--ok:#5fd08f;--bad:#ff8a80;--lamp:#ffcc33;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#10181c;--panel:#18242a;--fg:#e6eef0;--muted:#9bb0b8;--line:#2e4048;--copper:#e0914a;--blue:#69b1ea;--ok:#5fd08f;--bad:#ff8a80;--lamp:#ffcc33;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 var(--font)}
+main{max-width:900px;margin:0 auto;padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:1.5rem;margin:0 0 4px}p{margin:0 0 14px;color:var(--muted)}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+label{display:block;font-size:.9rem;color:var(--muted)}label b{color:var(--fg);font-family:var(--mono)}
+input[type=range],select{width:100%;accent-color:var(--copper)}
+select{padding:6px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px;font:inherit}
+svg{width:100%;height:auto;display:block}
+text{fill:var(--fg);font:14px var(--mono)}
+.vals{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.vals div{border-left:3px solid var(--line);padding-left:8px}.vals span{display:block;font-size:.8rem;color:var(--muted)}
+.vals b{font:600 1.35rem var(--mono);font-variant-numeric:tabular-nums}
+.stage{position:relative;--wire:var(--copper)}
+#mat{position:absolute;left:48.4%;top:50%;transform:translate(-50%,-50%);width:auto;padding:2px 6px;font-size:.85rem}
+#du{font-size:19px;font-weight:700;fill:#16242b}
+.vals .hl{background:#ffd84d;color:#16242b;border-left-color:#16242b;border-radius:4px;padding-block:4px}.vals .hl span,.vals .hl b{color:#16242b}
+#status{font-weight:600;margin:12px 0 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Spannungsfall-Simulator</h1>
+<section class="grid">
+<label>Netz<select id="net"><option value="dc">24 V Gleichstrom</option><option value="ac">230 V Wechselstrom</option><option value="ds">400 V Drehstrom</option></select></label>
+<label>Einfache Länge <i>l</i>: <b id="lo"></b><input id="l" type="range" min="1" max="100" value="10"></label>
+<label>Querschnitt <i>A</i><select id="a"><option value="0.5">0,5 mm²</option><option value="0.75">0,75 mm²</option><option value="1">1 mm²</option><option value="1.5" selected>1,5 mm²</option><option value="2.5">2,5 mm²</option><option value="4">4 mm²</option><option value="6">6 mm²</option></select></label>
+<label>Strom <i>I</i>: <b id="ii"></b><input id="i" type="range" min="0.1" max="16" step="0.1" value="4"></label>
+<label>cos <i>φ</i> (1 = wie im Fachbuch): <b id="co"></b><input id="c" type="range" min="0.5" max="1" step="0.01" value="1"></label>
+<label>Grenzwert Δ<i>u</i><select id="lim"><option value="0.5">0,5 % (Hausanschluss bis Zähler, TAB)</option><option value="3">3 % (DIN 18015-1)</option><option value="4" selected>4 % (VDE 0100-520)</option><option value="5">5 % (Maschinen, EN 60204-1)</option></select></label>
+</section>
+<section>
+<div class="stage" id="stage">
+<svg viewBox="0 0 640 220" role="img" aria-label="Schaltbild: Quelle, Leitung und Verbraucher mit fließendem Strom">
+<rect x="6" y="60" width="104" height="100" rx="4" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="58" y="40" text-anchor="middle">Quelle</text>
+<text x="58" y="115" text-anchor="middle" id="uq"></text>
+<path id="hin" d="M110 80H510" fill="none" stroke="var(--wire)"/>
+<path id="rueck" d="M510 140H110" fill="none" stroke="var(--wire)"/>
+<path id="dots" d="M110 80H510M510 140H110" fill="none" stroke="var(--blue)" stroke-width="5" stroke-linecap="round" stroke-dasharray="0 28"/>
+<text x="310" y="52" text-anchor="middle" id="lt"></text>
+<rect x="200" y="164" width="220" height="36" rx="6" fill="#ffd84d" stroke="#16242b" stroke-width="2"/>
+<text x="310" y="189" text-anchor="middle" id="du"></text>
+<path d="M510 80H560V85M510 140H560V135" fill="none" stroke="var(--wire)" stroke-width="4"/>
+<rect x="545" y="85" width="30" height="50" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="532" y="115" text-anchor="end"><tspan font-style="italic">R</tspan><tspan font-size="11" dy="4">v</tspan></text>
+<text x="560" y="190" text-anchor="middle" id="uv"></text>
+<text x="560" y="40" text-anchor="middle">Verbraucher</text>
+</svg>
+<select id="mat" aria-label="Leitungsmaterial"><option value="56">Kupferleitung</option><option value="36">Aluminiumleitung</option></select>
+</div>
+</section>
+<section>
+<div class="vals">
+<div><span>Leitungswiderstand</span><b id="r"></b></div>
+<div class="hl"><span>Spannungsfall Δ<i>U</i></span><b id="d"></b></div>
+<div class="hl"><span>Δ<i>u</i> in Prozent</span><b id="p"></b></div>
+<div><span>Spannung am Verbraucher</span><b id="v"></b></div>
+<div><span>Verlustleistung Leitung</span><b id="w"></b></div>
+</div>
+<p id="status" role="status"></p>
+</section>
+<p>Modell: <i>γ</i> = 56 m/(Ω·mm²) für Kupfer und 36 m/(Ω·mm²) für Aluminium, ohne Blindwiderstand der Leitung. Der Strom wird als fest vorgegeben angenommen. Die Strombelastbarkeit wird nicht geprüft.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const mi=x=>`<mi>${x}</mi>`,mo=x=>`<mo>${x}</mo>`,cos=`<mi>cos</mi><mo>&#x2061;</mo><mi>φ</mi>`,dot=mo('·'),two=`<mn>2</mn>`,wz=`<msqrt><mn>3</mn></msqrt>`;
+const lI=mi('l')+dot+mi('I');
+const nets={dc:[24,two+dot+lI],ac:[230,two+dot+lI+dot+cos],ds:[400,wz+dot+lI+dot+cos]};
+const f=(x,n=2)=>x.toFixed(n).replace('.',',');
+let speed=0,off=0;
+function calc(){
+ const n=$('net').value,U=nets[n][0],l=+$('l').value,A=+$('a').value,g=+$('mat').value,dc=n==='dc';
+ const I=+$('i').value;
+ $('c').disabled=dc;const c=dc?1:+$('c').value;
+ const k=n==='ds'?Math.sqrt(3):2,R=(n==='ds'?1:2)*l/(g*A);
+ const dU=k*l*I*c/(g*A),p=dU/U*100,ok=p<=+$('lim').value,poss=dU<U;
+ $('ii').textContent=f(I,1)+' A';
+ $('lo').textContent=l+' m';$('co').textContent=dc?'entfällt':f(c);
+ $('r').textContent=f(R,3)+' Ω';$('d').textContent=poss?f(dU)+' V':'–';$('p').textContent=poss?f(p,1)+' %':'–';
+ $('v').textContent=poss?f(U-dU,1)+' V':'–';
+ $('w').textContent=poss?f((n==='ds'?3:1)*I*I*R,1)+' W':'–';
+ $('uq').innerHTML=`<tspan font-style="italic">U</tspan><tspan font-size="11" dy="4">n</tspan><tspan dy="-4"> = ${U} V</tspan>`;$('uv').innerHTML=`<tspan font-style="italic">U</tspan><tspan font-size="11" dy="4">v</tspan><tspan dy="-4"> = ${poss?f(U-dU,1)+' V':'–'}</tspan>`;
+ const it=x=>`<tspan font-style="italic">${x}</tspan>`;
+ $('lt').innerHTML=it('l')+' = '+l+' m, '+it('A')+' = '+String(A).replace('.',',')+' mm², '+it('γ')+' = '+g+' m/(Ω·mm²)';
+ $('stage').style.setProperty('--wire',g===56?'var(--copper)':'var(--alu)');
+ $('du').innerHTML=poss?'Δ'+it('U')+' = '+f(dU)+' V':'';
+ ['hin','rueck'].forEach(x=>$(x).setAttribute('stroke-width',4+A*2));
+ const s=$('status');
+ s.textContent=!poss?'Dieser Strom kann so nicht fließen: Der Leitungswiderstand ist zu groß.':ok?'✓ Grenzwert eingehalten':'✗ Grenzwert überschritten: Querschnitt vergrößern oder Leitung kürzen';
+ s.style.color=ok&&poss?'var(--ok)':'var(--bad)';
+ speed=poss?Math.min(I*.12,3):0;
+}
+document.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',calc));
+calc();
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches){(function t(){off=(off-speed)%28;$('dots').setAttribute('stroke-dashoffset',off);requestAnimationFrame(t)})()}
+</script>
+</body>
+</html>
